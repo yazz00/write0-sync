@@ -138,6 +138,14 @@ it('focus mode goes full screen and keeps the bars hidden until a click', () => 
   expect(sidebar.className).toContain('md:w-72');
   expect(topBar.className).not.toContain('opacity-0');
   expect(root.className).not.toContain('immersive');
+
+  // Raccourcis et Échap ne sont pas de l'écriture : ils ne relancent pas le mode immersif.
+  const editor = screen.getByRole('textbox', { name: 'Editor' });
+  fireEvent.keyDown(editor, { key: 'b', ctrlKey: true });
+  fireEvent.keyDown(editor, { key: 'Escape' });
+  expect(root.className).not.toContain('immersive');
+  fireEvent.keyDown(editor, { key: 'a' });
+  expect(root.className).toContain('immersive');
   delete (document.documentElement as Partial<HTMLElement>).requestFullscreen;
 });
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '../components/Editor';
 import { PastedRange } from '../types';
 import { getPastedSegments, getTextChange, updatePastedRanges } from '../utils/editorUtils';
@@ -141,26 +141,60 @@ describe('drawn caret', () => {
 });
 
 describe('typewriter mode', () => {
-  it('recenters the caret line after any edit, not only after Enter, and when enabled', () => {
-    // jsdom ne calcule pas la mise en page : on simule une page haute avec le curseur à 1000 px.
+  // jsdom ne calcule pas la mise en page : on simule une page haute (400 px visibles) où chaque
+  // caractère avant le curseur le descend de 100 px. Centrer le caractère n donne scrollTop = n*100 - 190.
+  let spies: Array<{ mockRestore: () => void }> = [];
+  const centeredOn = (index: number) => index * 100 - 190;
+  beforeEach(() => {
     const proto = HTMLElement.prototype;
-    const fake = { clientWidth: 600, clientHeight: 400, scrollHeight: 5000, offsetTop: 1000 };
-    const spies = Object.entries(fake).map(([key, value]) =>
-      vi.spyOn(proto, key as keyof typeof fake, 'get').mockReturnValue(value),
-    );
-    try {
-      const view = render(<Harness initial="Hello" />);
-      const textarea = screen.getByRole('textbox', { name: 'Editor' }) as HTMLTextAreaElement;
-      expect(textarea.scrollTop).toBe(0);
+    spies = [
+      vi.spyOn(proto, 'clientWidth', 'get').mockReturnValue(600),
+      vi.spyOn(proto, 'clientHeight', 'get').mockReturnValue(400),
+      vi.spyOn(proto, 'scrollHeight', 'get').mockReturnValue(50000),
+      vi.spyOn(proto, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+        return (this.previousSibling?.textContent?.length ?? 0) * 100;
+      }),
+    ];
+  });
+  afterEach(() => spies.forEach((spy) => spy.mockRestore()));
 
-      view.rerender(<Harness initial="Hello" typewriter />);
-      expect(textarea.scrollTop).toBeGreaterThan(0);
+  it('recenters the caret line after any edit, not only after Enter, and when enabled', () => {
+    const view = render(<Harness initial="Hello" />);
+    const textarea = screen.getByRole('textbox', { name: 'Editor' }) as HTMLTextAreaElement;
+    textarea.setSelectionRange(5, 5);
+    expect(textarea.scrollTop).toBe(0);
 
-      textarea.scrollTop = 0;
-      fireEvent.change(textarea, { target: { value: 'Hello!', selectionStart: 6 } });
-      expect(textarea.scrollTop).toBeGreaterThan(0);
-    } finally {
-      spies.forEach((spy) => spy.mockRestore());
-    }
+    view.rerender(<Harness initial="Hello" typewriter />);
+    expect(textarea.scrollTop).toBe(centeredOn(5));
+
+    fireEvent.change(textarea, { target: { value: 'Hello!', selectionStart: 6 } });
+    expect(textarea.scrollTop).toBe(centeredOn(6));
+  });
+
+  it('centers on the current caret, not on an edit made while the mode was off', () => {
+    const view = render(<Harness initial={'x'.repeat(40)} />);
+    const textarea = screen.getByRole('textbox', { name: 'Editor' }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'x'.repeat(41), selectionStart: 41 } });
+    textarea.setSelectionRange(5, 5);
+
+    view.rerender(<Harness initial={'x'.repeat(40)} typewriter />);
+    expect(textarea.scrollTop).toBe(centeredOn(5));
+  });
+
+  it('recenters after undo and redo', () => {
+    render(<Harness initial="" typewriter />);
+    const textarea = screen.getByRole('textbox', { name: 'Editor' }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'x'.repeat(30), selectionStart: 30 } });
+    expect(textarea.scrollTop).toBe(centeredOn(30));
+
+    textarea.scrollTop = 999;
+    fireEvent.keyDown(textarea, { key: 'z', ctrlKey: true });
+    expect(textarea.value).toBe('');
+    expect(textarea.scrollTop).toBe(0);
+
+    textarea.scrollTop = 999;
+    fireEvent.keyDown(textarea, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(textarea.value).toBe('x'.repeat(30));
+    expect(textarea.scrollTop).toBe(centeredOn(30));
   });
 });

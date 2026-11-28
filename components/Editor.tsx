@@ -316,9 +316,10 @@ export const Editor: React.FC<EditorProps> = ({
     if (!pendingTypewriterCenterRef.current && !justEnabled) return;
 
     const textarea = textareaRef.current;
-    const caretIndex = pendingTypewriterCenterRef.current
-      ? pendingTypewriterCaretIndexRef.current
-      : (textarea?.selectionStart ?? 0);
+    // À l'activation, la demande en attente peut dater d'une frappe faite mode éteint.
+    const caretIndex = justEnabled
+      ? (textarea?.selectionStart ?? 0)
+      : pendingTypewriterCaretIndexRef.current;
     pendingTypewriterCenterRef.current = false;
 
     if (!textarea) return;
@@ -465,6 +466,8 @@ export const Editor: React.FC<EditorProps> = ({
       isUndoingRef.current = true;
       history.currentIndex--;
       const prevState = history.stack[history.currentIndex];
+      pendingTypewriterCenterRef.current = true;
+      pendingTypewriterCaretIndexRef.current = prevState.selection.start;
       // We must call both to keep them in sync
       onChange(prevState.content);
       if (onPastedRangesChange) {
@@ -480,6 +483,8 @@ export const Editor: React.FC<EditorProps> = ({
       isUndoingRef.current = true;
       history.currentIndex++;
       const nextState = history.stack[history.currentIndex];
+      pendingTypewriterCenterRef.current = true;
+      pendingTypewriterCaretIndexRef.current = nextState.selection.start;
       onChange(nextState.content);
       if (onPastedRangesChange) {
         onPastedRangesChange(nextState.ranges);
@@ -663,7 +668,8 @@ export const Editor: React.FC<EditorProps> = ({
       }
       return;
     }
-    onTyping();
+    // Les raccourcis (Ctrl+B…) et Échap ne sont pas de l'écriture : pas de fondu ni de mode immersif.
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key !== 'Escape') onTyping();
     setToolbarState((prev) => ({ ...prev, visible: false }));
 
     if (e.nativeEvent.isComposing) return;
