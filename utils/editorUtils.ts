@@ -1,23 +1,4 @@
-import { PastedRange } from '../types';
-
-/** Map surviving pasted text through a replacement; newly typed text stays unmarked. */
-export function updatePastedRanges(
-  ranges: PastedRange[],
-  start: number,
-  deletedLength: number,
-  insertedLength: number,
-): PastedRange[] {
-  const end = start + deletedLength;
-  const delta = insertedLength - deletedLength;
-  return ranges.flatMap((range) => {
-    if (range.end <= start) return [range];
-    if (range.start >= end) return [{ start: range.start + delta, end: range.end + delta }];
-    const parts: PastedRange[] = [];
-    if (range.start < start) parts.push({ start: range.start, end: start });
-    if (range.end > end) parts.push({ start: start + insertedLength, end: range.end + delta });
-    return parts;
-  });
-}
+import { TextRange } from '../types';
 
 /** Compare the actual values so IME, autocorrect, and word deletion use the same path. */
 export function getTextChange(previous: string, next: string, caret: number) {
@@ -38,8 +19,8 @@ export function getTextChange(previous: string, next: string, caret: number) {
 }
 
 /** Build highlight segments from boundaries rather than searching ranges for every character. */
-export function getPastedSegments(text: string, offset: number, ranges: PastedRange[]) {
-  const segments: Array<{ text: string; isPasted: boolean }> = [];
+export function getRangeSegments(text: string, offset: number, ranges: TextRange[]) {
+  const segments: Array<{ text: string; inRange: boolean }> = [];
   const sorted = ranges
     .filter((range) => range.end > offset && range.start < offset + text.length)
     .map((range) => ({
@@ -51,10 +32,10 @@ export function getPastedSegments(text: string, offset: number, ranges: PastedRa
   for (const range of sorted) {
     if (range.end <= cursor) continue;
     if (range.start > cursor)
-      segments.push({ text: text.slice(cursor, range.start), isPasted: false });
-    segments.push({ text: text.slice(Math.max(cursor, range.start), range.end), isPasted: true });
+      segments.push({ text: text.slice(cursor, range.start), inRange: false });
+    segments.push({ text: text.slice(Math.max(cursor, range.start), range.end), inRange: true });
     cursor = range.end;
   }
-  if (cursor < text.length) segments.push({ text: text.slice(cursor), isPasted: false });
+  if (cursor < text.length) segments.push({ text: text.slice(cursor), inRange: false });
   return segments;
 }

@@ -55,8 +55,10 @@
   font-size: 1.6875rem;
 }
 
-/* Typewriter mode: add bottom runway so the caret line can center near the end */
+/* Typewriter mode: runways above and below so the caret line stays centered from the
+   first line (half a line less on top, 1.75 line-height / 2 = 0.875em) to the last. */
 .editor-layer.typewriter-mode {
+  padding-top: calc(50vh - 0.875em);
   padding-bottom: 50vh;
 }
 
@@ -73,21 +75,6 @@
     padding-left: max(2rem, calc(50% - 33rem));
     padding-right: max(2rem, calc(50% - 33rem));
   }
-}
-
-/* Pasted text gradient styling */
-.pasted-text {
-  background: linear-gradient(90deg, #3b82f6, #06b6d4, #14b8a6);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.dark .pasted-text {
-  background: linear-gradient(90deg, #60a5fa, #22d3ee, #2dd4bf);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 .w0-prose ul,

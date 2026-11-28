@@ -94,7 +94,6 @@ This is a distraction-free writing environment designed to help you focus.
 ## Key Features
 
 - **Distraction-Free Writing**: The UI fades away automatically while you type.
-- **Smart Pasting**: Text pasted from other sources is highlighted so you can maintain your own voice.
 - **Focus Mode**: Highlight the current paragraph and dim the rest to stay focused.
 - **Style Check**: Identify weasel words, adverbs, and passive voice to tighten your prose.
 - **Export Options**: Download your work as Markdown, HTML, or PDF.

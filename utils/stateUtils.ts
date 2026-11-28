@@ -7,7 +7,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   styleCheck: false,
   showPreview: false,
   showSidebar: true,
-  highlightPastedText: true,
   largeText: false,
 };
 
@@ -47,19 +46,6 @@ export function restoreDocuments(saved: unknown, fallback: Document[]): Document
     documents.push({
       ...doc,
       hasCustomTitle: doc.hasCustomTitle === true,
-      pastedRanges: Array.isArray(doc.pastedRanges)
-        ? doc.pastedRanges.filter((range: unknown) => {
-            if (!range || typeof range !== 'object') return false;
-            const { start, end } = range as { start?: number; end?: number };
-            return (
-              Number.isInteger(start) &&
-              Number.isInteger(end) &&
-              start >= 0 &&
-              end > start &&
-              end <= doc.content.length
-            );
-          })
-        : [],
     });
   }
   return documents;

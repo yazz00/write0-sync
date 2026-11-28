@@ -1,17 +1,6 @@
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import React, { useRef } from 'react';
-import {
-  X,
-  Eye,
-  Download,
-  ClipboardPen,
-  Layout,
-  TextSearch,
-  Columns,
-  Cloud,
-  Lock,
-  CloudOff,
-} from 'lucide-react';
+import { X, Eye, Download, Layout, TextSearch, Columns, Cloud, Lock, CloudOff } from 'lucide-react';
 
 interface HelpModalProps {
   isOpen: boolean;
@@ -51,12 +40,6 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
       icon: <Layout className="text-blue-500" size={24} />,
       title: 'Distraction-Free Writing',
       description: 'The UI fades away automatically while you type.',
-    },
-    {
-      icon: <ClipboardPen className="text-teal-500" size={24} />,
-      title: 'Smart Pasting',
-      description:
-        'Text pasted from other sources is highlighted so you can maintain your own voice.',
     },
     {
       icon: <Eye className="text-indigo-500" size={24} />,

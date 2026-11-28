@@ -40,14 +40,10 @@ describe('storage recovery', () => {
     expect(restoreSettings(null)).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('drops invalid paste ranges without losing valid writing', () => {
+  it('still loads documents saved with the removed paste highlights', () => {
     const doc = { id: 'a', title: 'A', content: 'abc', folderId: 'root', updatedAt: 1 };
-    expect(
-      restoreDocuments(
-        [{ ...doc, pastedRanges: [null, { start: 0, end: 2 }, { start: -1, end: 10 }] }],
-        [],
-      ),
-    ).toEqual([{ ...doc, hasCustomTitle: false, pastedRanges: [{ start: 0, end: 2 }] }]);
+    const [restored] = restoreDocuments([{ ...doc, pastedRanges: [null, { start: -1 }] }], []);
+    expect(restored.content).toBe('abc');
   });
 });
 

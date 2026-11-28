@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
 import { Preview } from './components/Preview';
-import { Document, AppSettings, PastedRange } from './types';
+import { Document, AppSettings } from './types';
 import { INITIAL_DOC_ID, INITIAL_FOLDER_ID, WELCOME_CONTENT } from './constants';
 import {
   Eye,
@@ -13,7 +13,6 @@ import {
   Sun,
   PanelLeft,
   Share,
-  ClipboardPen,
   AlignCenter,
   AArrowUp,
   Cloud,
@@ -274,20 +273,6 @@ const App: React.FC = () => {
     );
   };
 
-  const handlePastedRangesChange = useCallback(
-    (ranges: PastedRange[]) => {
-      setDocuments((prev) =>
-        prev.map((doc) => {
-          if (doc.id === activeDocId) {
-            return { ...doc, pastedRanges: ranges };
-          }
-          return doc;
-        }),
-      );
-    },
-    [activeDocId],
-  );
-
   const handleRenameDoc = (id: string, title: string) => {
     if (!sync.canEdit) return sync.requestControl();
     setDocuments((prev) =>
@@ -472,20 +457,6 @@ const App: React.FC = () => {
               </button>
             </Tooltip>
 
-            <Tooltip content="Highlight Pasted Text" position="bottom">
-              <button
-                onClick={() => toggleSetting('highlightPastedText')}
-                className={`p-2 rounded-md transition-colors hidden sm:block ${settings.highlightPastedText ? 'bg-yellow-100 text-yellow-600 dark:bg-yellow-900 dark:text-yellow-300' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 dark:text-gray-400'}`}
-                aria-label={
-                  settings.highlightPastedText
-                    ? 'Disable pasted text highlighting'
-                    : 'Enable pasted text highlighting'
-                }
-              >
-                <ClipboardPen size={18} />
-              </button>
-            </Tooltip>
-
             <div className="h-6 w-px bg-gray-200 dark:bg-gray-700 mx-1"></div>
 
             <Tooltip content="Large Text" position="bottom">
@@ -627,9 +598,6 @@ const App: React.FC = () => {
                   typewriterMode={settings.typewriterMode}
                   styleCheck={settings.styleCheck}
                   isSplitMode={settings.showPreview}
-                  pastedRanges={activeDoc.pastedRanges}
-                  onPastedRangesChange={handlePastedRangesChange}
-                  highlightPastedText={settings.highlightPastedText}
                   onCursorOffsetChange={setCursorOffset}
                   readOnly={!sync.canEdit}
                   onRequestControl={sync.requestControl}

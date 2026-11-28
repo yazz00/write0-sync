@@ -1,4 +1,4 @@
-export interface PastedRange {
+export interface TextRange {
   start: number;
   end: number;
 }
@@ -10,7 +10,6 @@ export interface Document {
   folderId: string;
   updatedAt: number;
   hasCustomTitle?: boolean;
-  pastedRanges?: PastedRange[];
 }
 
 export interface AppSettings {
@@ -20,6 +19,5 @@ export interface AppSettings {
   styleCheck: boolean;
   showPreview: boolean;
   showSidebar: boolean;
-  highlightPastedText: boolean;
   largeText: boolean;
 }

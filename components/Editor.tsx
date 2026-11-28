@@ -1,10 +1,9 @@
 import React, { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect } from 'react';
 import { STYLE_RULES, StyleRule } from '../constants';
-import { PastedRange } from '../types';
-import { Eraser } from 'lucide-react';
-import { getTextChange, getPastedSegments, updatePastedRanges } from '../utils/editorUtils';
+import { TextRange } from '../types';
+import { getTextChange, getRangeSegments } from '../utils/editorUtils';
 
-const EMPTY_RANGES: PastedRange[] = [];
+const EMPTY_RANGES: TextRange[] = [];
 
 interface EditorProps {
   content: string;
@@ -14,16 +13,13 @@ interface EditorProps {
   typewriterMode: boolean;
   styleCheck: boolean;
   isSplitMode?: boolean;
-  pastedRanges?: PastedRange[];
-  onPastedRangesChange?: (ranges: PastedRange[]) => void;
-  highlightPastedText: boolean;
   onCursorOffsetChange?: (offset: number) => void;
   /** Session sans la main : texte en lecture seule. */
   readOnly?: boolean;
   /** Premier clic ou première frappe dans une session en lecture seule. */
   onRequestControl?: () => void;
   /** Texte pas encore enregistré sur le serveur (affiché en orange). */
-  unsavedRanges?: PastedRange[];
+  unsavedRanges?: TextRange[];
 }
 
 function toGlobalRegex(regex: RegExp): RegExp {
@@ -186,9 +182,6 @@ export const Editor: React.FC<EditorProps> = ({
   typewriterMode,
   styleCheck,
   isSplitMode,
-  pastedRanges = EMPTY_RANGES,
-  onPastedRangesChange,
-  highlightPastedText,
   onCursorOffsetChange,
   readOnly = false,
   onRequestControl,
@@ -215,7 +208,7 @@ export const Editor: React.FC<EditorProps> = ({
 
   // Track previous content to detect edits
   const prevContentRef = useRef(content);
-  // Mark when a paste happens to avoid double-processing
+  // Mark when a paste happens so it gets its own undo step
   const pendingPasteRef = useRef<{ start: number; end: number } | null>(null);
 
   // State for the active suggestion card
@@ -224,15 +217,6 @@ export const Editor: React.FC<EditorProps> = ({
     text: string;
     index: number;
   } | null>(null);
-
-  // State for the clear-highlight toolbar
-  const [toolbarState, setToolbarState] = useState<{
-    visible: boolean;
-    x: number;
-    y: number;
-    selectionStart: number;
-    selectionEnd: number;
-  }>({ visible: false, x: 0, y: 0, selectionStart: 0, selectionEnd: 0 });
 
   // Debounced check for style suggestions at cursor
   useEffect(() => {
@@ -289,7 +273,6 @@ export const Editor: React.FC<EditorProps> = ({
       backdropRef.current.scrollTop = textareaRef.current.scrollTop;
     }
     refreshCaret();
-    setToolbarState((prev) => ({ ...prev, visible: false }));
   };
 
   const syncBackdropScroll = useCallback(() => {
@@ -369,7 +352,6 @@ export const Editor: React.FC<EditorProps> = ({
   const historyRef = useRef<{
     stack: Array<{
       content: string;
-      ranges: PastedRange[];
       selection: { start: number; end: number };
       kind: 'typing' | 'change';
     }>;
@@ -400,11 +382,7 @@ export const Editor: React.FC<EditorProps> = ({
     }
 
     const currentHistory = historyRef.current;
-    if (
-      currentHistory.stack[currentHistory.currentIndex]?.content === content &&
-      currentHistory.stack[currentHistory.currentIndex]?.ranges === pastedRanges
-    )
-      return;
+    if (currentHistory.stack[currentHistory.currentIndex]?.content === content) return;
     const now = Date.now();
 
     // Determine if we should merge with the previous history entry
@@ -439,7 +417,6 @@ export const Editor: React.FC<EditorProps> = ({
 
     const newEntry = {
       content,
-      ranges: pastedRanges,
       selection: selectionRef.current,
       kind: editKindRef.current,
     };
@@ -457,7 +434,7 @@ export const Editor: React.FC<EditorProps> = ({
     }
 
     currentHistory.lastEditTime = now;
-  }, [content, pastedRanges, onCursorOffsetChange]);
+  }, [content, onCursorOffsetChange]);
 
   const performUndo = useCallback(() => {
     const history = historyRef.current;
@@ -468,13 +445,9 @@ export const Editor: React.FC<EditorProps> = ({
       const prevState = history.stack[history.currentIndex];
       pendingTypewriterCenterRef.current = true;
       pendingTypewriterCaretIndexRef.current = prevState.selection.start;
-      // We must call both to keep them in sync
       onChange(prevState.content);
-      if (onPastedRangesChange) {
-        onPastedRangesChange(prevState.ranges);
-      }
     }
-  }, [onChange, onPastedRangesChange]);
+  }, [onChange]);
 
   const performRedo = useCallback(() => {
     const history = historyRef.current;
@@ -486,11 +459,8 @@ export const Editor: React.FC<EditorProps> = ({
       pendingTypewriterCenterRef.current = true;
       pendingTypewriterCaretIndexRef.current = nextState.selection.start;
       onChange(nextState.content);
-      if (onPastedRangesChange) {
-        onPastedRangesChange(nextState.ranges);
-      }
     }
-  }, [onChange, onPastedRangesChange]);
+  }, [onChange]);
 
   // Intercept native undo/redo via context menu or other means
   useEffect(() => {
@@ -532,19 +502,6 @@ export const Editor: React.FC<EditorProps> = ({
         !(change.deletedLength > 0 && change.insertedLength > 0)
           ? 'typing'
           : 'change';
-      if (onPastedRangesChange && (pastedRanges.length > 0 || pendingPasteRef.current)) {
-        const nextRanges = updatePastedRanges(
-          pastedRanges,
-          change.start,
-          change.deletedLength,
-          change.insertedLength,
-        );
-        if (pendingPasteRef.current && change.insertedLength > 0) {
-          nextRanges.push({ start: change.start, end: change.start + change.insertedLength });
-          nextRanges.sort((a, b) => a.start - b.start);
-        }
-        onPastedRangesChange(nextRanges);
-      }
       pendingPasteRef.current = null;
       prevContentRef.current = newContent;
 
@@ -555,18 +512,17 @@ export const Editor: React.FC<EditorProps> = ({
       onTyping();
       setCursorOffset(newCursor);
       onCursorOffsetChange?.(newCursor);
-      setToolbarState((prev) => ({ ...prev, visible: false }));
 
       // Recentrer après toute modification (retour à la ligne automatique, suppression…),
       // pas seulement après Entrée ; on ne défile que si la ligne du curseur a changé.
       pendingTypewriterCenterRef.current = true;
       pendingTypewriterCaretIndexRef.current = newCursor;
     },
-    [onChange, onTyping, pastedRanges, onPastedRangesChange, onCursorOffsetChange],
+    [onChange, onTyping, onCursorOffsetChange],
   );
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    // Wait for the native input event so ranges use the browser's normalized text.
+    // Wait for the native input event, which carries the browser's normalized text.
     pendingPasteRef.current = e.clipboardData.getData('text/plain')
       ? { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }
       : null;
@@ -578,77 +534,6 @@ export const Editor: React.FC<EditorProps> = ({
     onCursorOffsetChange?.(selectionStart);
     selectionRef.current = { start: selectionStart, end: selectionEnd };
     refreshCaret();
-
-    // Hide toolbar if selection is collapsed
-    if (selectionStart === selectionEnd) {
-      setToolbarState((prev) => ({ ...prev, visible: false }));
-    }
-  };
-
-  const clearPastedStyle = () => {
-    if (!onPastedRangesChange) return;
-
-    const { selectionStart, selectionEnd } = toolbarState;
-    if (selectionStart === selectionEnd) return;
-
-    // Remove the selected range from all pasted ranges
-    const newRanges = pastedRanges.flatMap((range) => {
-      // 1. No overlap
-      if (range.end <= selectionStart || range.start >= selectionEnd) {
-        return [range];
-      }
-
-      // 2. Overlap
-      const chunks: PastedRange[] = [];
-
-      // Left part?
-      if (range.start < selectionStart) {
-        chunks.push({ start: range.start, end: selectionStart });
-      }
-
-      // Right part?
-      if (range.end > selectionEnd) {
-        chunks.push({ start: selectionEnd, end: range.end });
-      }
-
-      return chunks;
-    });
-
-    onPastedRangesChange(newRanges);
-    setToolbarState((prev) => ({ ...prev, visible: false }));
-
-    // Refocus textarea (optional but good UX)
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-    }
-  };
-
-  const handleMouseUp = (e: React.MouseEvent<HTMLTextAreaElement>) => {
-    const { selectionStart, selectionEnd } = e.currentTarget;
-    const hasSelection = selectionStart !== selectionEnd;
-
-    if (hasSelection && highlightPastedText) {
-      // Check if selection overlaps with any pasted range
-      const overlaps = pastedRanges.some(
-        (range) => Math.max(range.start, selectionStart) < Math.min(range.end, selectionEnd),
-      );
-
-      if (overlaps) {
-        // Show toolbar above the click position (approximate)
-        setToolbarState({
-          visible: true,
-          x: e.clientX,
-          y: e.clientY,
-          selectionStart,
-          selectionEnd,
-        });
-        return;
-      }
-    }
-
-    if (toolbarState.visible) {
-      setToolbarState((prev) => ({ ...prev, visible: false }));
-    }
   };
 
   const handleSelect = updateSelection;
@@ -670,7 +555,6 @@ export const Editor: React.FC<EditorProps> = ({
     }
     // Les raccourcis (Ctrl+B…) et Échap ne sont pas de l'écriture : pas de fondu ni de mode immersif.
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key !== 'Escape') onTyping();
-    setToolbarState((prev) => ({ ...prev, visible: false }));
 
     if (e.nativeEvent.isComposing) return;
 
@@ -685,17 +569,6 @@ export const Editor: React.FC<EditorProps> = ({
       const nextCursor = selectionStart + indentation.length;
       const nextContent =
         content.substring(0, selectionStart) + indentation + content.substring(selectionEnd);
-
-      if (onPastedRangesChange && pastedRanges.length > 0) {
-        onPastedRangesChange(
-          updatePastedRanges(
-            pastedRanges,
-            selectionStart,
-            selectionEnd - selectionStart,
-            indentation.length,
-          ),
-        );
-      }
 
       prevContentRef.current = nextContent;
       selectionRef.current = { start: nextCursor, end: nextCursor };
@@ -746,35 +619,12 @@ export const Editor: React.FC<EditorProps> = ({
     return { start, end: endOffset === -1 ? content.length : cursorOffset + endOffset };
   }, [content, cursorOffset, focusMode]);
 
-  const renderSavedText = useCallback(
-    (text: string, start: number) => {
-      const segments = highlightPastedText
-        ? getPastedSegments(text, start, pastedRanges)
-        : [{ text, isPasted: false }];
-
-      return segments.map((seg, idx) =>
-        highlightPastedText && seg.isPasted ? (
-          <span key={idx} className="pasted-text">
-            {seg.text}
-          </span>
-        ) : styleCheck ? (
-          <React.Fragment key={idx}>
-            {renderStyleCheckedText(seg.text, `${start}-${idx}`)}
-          </React.Fragment>
-        ) : (
-          <React.Fragment key={idx}>{seg.text}</React.Fragment>
-        ),
-      );
-    },
-    [pastedRanges, styleCheck, highlightPastedText],
-  );
-
   const renderStyledParagraph = useCallback(
     (text: string, paragraphStart: number) => {
       if (!text) return null;
 
-      // Le texte non enregistré passe en orange, par-dessus les autres surlignages.
-      const segments = getPastedSegments(text, paragraphStart, unsavedRanges);
+      // Le texte non enregistré passe en orange, par-dessus la vérification de style.
+      const segments = getRangeSegments(text, paragraphStart, unsavedRanges);
       let offset = paragraphStart;
 
       return (
@@ -782,18 +632,20 @@ export const Editor: React.FC<EditorProps> = ({
           {segments.map((seg, idx) => {
             const start = offset;
             offset += seg.text.length;
-            return seg.isPasted ? (
+            return seg.inRange ? (
               <span key={`u${idx}`} className="unsaved-text">
                 {seg.text}
               </span>
             ) : (
-              <React.Fragment key={`s${idx}`}>{renderSavedText(seg.text, start)}</React.Fragment>
+              <React.Fragment key={`s${idx}`}>
+                {styleCheck ? renderStyleCheckedText(seg.text, String(start)) : seg.text}
+              </React.Fragment>
             );
           })}
         </span>
       );
     },
-    [unsavedRanges, renderSavedText],
+    [unsavedRanges, styleCheck],
   );
 
   const renderBackdrop = useCallback(() => {
@@ -849,26 +701,6 @@ export const Editor: React.FC<EditorProps> = ({
         </div>
       )}
 
-      {/* Inline Clear Toolbar */}
-      {toolbarState.visible && (
-        <div
-          className="fixed z-50 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 p-1 animate-in fade-in zoom-in-95 duration-200"
-          style={{
-            left: Math.min(window.innerWidth - 150, Math.max(10, toolbarState.x - 60)) + 'px',
-            top: Math.max(10, toolbarState.y - 50) + 'px',
-          }}
-          onMouseDown={(e) => e.preventDefault()} // Prevent stealing focus
-        >
-          <button
-            onClick={clearPastedStyle}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors"
-          >
-            <Eraser size={14} />
-            <span>Clear Paste Highlight</span>
-          </button>
-        </div>
-      )}
-
       <div
         ref={backdropRef}
         className={`editor-layer pointer-events-none text-gray-800 dark:text-gray-200 ${isSplitMode ? 'split-mode' : ''} ${typewriterMode ? 'typewriter-mode' : ''}`}
@@ -894,7 +726,6 @@ export const Editor: React.FC<EditorProps> = ({
         onKeyUp={handleKeyUp}
         onKeyDown={handleKeyDown}
         onClick={handleClick}
-        onMouseUp={handleMouseUp}
         onMouseDown={handleMouseDown}
         onFocus={refreshCaret}
         onBlur={refreshCaret}

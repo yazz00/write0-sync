@@ -90,8 +90,6 @@ function toDocument(s: ServerDoc, previous?: Document): Document {
     hasCustomTitle: s.hasCustomTitle,
     updatedAt: s.updatedAt,
     folderId: previous?.folderId ?? INITIAL_FOLDER_ID,
-    // Les surlignages de texte collé restent locaux ; ils ne valent que pour le même texte.
-    pastedRanges: previous?.content === s.content ? previous.pastedRanges : [],
   };
 }
 

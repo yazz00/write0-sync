@@ -2,27 +2,19 @@ import React, { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '../components/Editor';
-import { PastedRange } from '../types';
-import { getPastedSegments, getTextChange, updatePastedRanges } from '../utils/editorUtils';
+import { getRangeSegments, getTextChange } from '../utils/editorUtils';
 
 function Harness({ initial = '', typewriter = false }: { initial?: string; typewriter?: boolean }) {
   const [content, setContent] = useState(initial);
-  const [ranges, setRanges] = useState<PastedRange[]>([]);
   return (
-    <>
-      <Editor
-        content={content}
-        onChange={setContent}
-        onTyping={() => {}}
-        focusMode={false}
-        typewriterMode={typewriter}
-        styleCheck={false}
-        pastedRanges={ranges}
-        onPastedRangesChange={setRanges}
-        highlightPastedText={true}
-      />
-      <output data-testid="ranges">{JSON.stringify(ranges)}</output>
-    </>
+    <Editor
+      content={content}
+      onChange={setContent}
+      onTyping={() => {}}
+      focusMode={false}
+      typewriterMode={typewriter}
+      styleCheck={false}
+    />
   );
 }
 
@@ -56,7 +48,7 @@ describe('editor history', () => {
   });
 });
 
-describe('paste tracking', () => {
+describe('paste and text changes', () => {
   it('keeps a one-character paste separate from subsequent typing in undo history', () => {
     render(<Harness />);
     const textarea = screen.getByRole('textbox');
@@ -65,28 +57,9 @@ describe('paste tracking', () => {
     fireEvent.change(textarea, { target: { value: 'ab', selectionStart: 2 } });
     fireEvent.keyDown(textarea, { key: 'z', ctrlKey: true });
     expect((textarea as HTMLTextAreaElement).value).toBe('a');
-    expect(screen.getByTestId('ranges').textContent).toBe('[{"start":0,"end":1}]');
   });
 
-  it('uses native newline normalization and restores paste metadata on undo/redo', () => {
-    render(<Harness />);
-    const textarea = screen.getByRole('textbox');
-    fireEvent.paste(textarea, { clipboardData: { getData: () => 'a\r\nb' } });
-    fireEvent.change(textarea, { target: { value: 'a\nb', selectionStart: 3 } });
-    expect(screen.getByTestId('ranges').textContent).toBe('[{"start":0,"end":3}]');
-    fireEvent.keyDown(textarea, { key: 'z', ctrlKey: true });
-    expect(screen.getByTestId('ranges').textContent).toBe('[]');
-    fireEvent.keyDown(textarea, { key: 'y', ctrlKey: true });
-    expect(screen.getByTestId('ranges').textContent).toBe('[{"start":0,"end":3}]');
-  });
-
-  it('maps insertions, replacements and word deletions through pasted ranges', () => {
-    expect(updatePastedRanges([{ start: 2, end: 8 }], 4, 0, 2)).toEqual([
-      { start: 2, end: 4 },
-      { start: 6, end: 10 },
-    ]);
-    expect(updatePastedRanges([{ start: 2, end: 8 }], 1, 4, 1)).toEqual([{ start: 2, end: 5 }]);
-    expect(updatePastedRanges([{ start: 2, end: 8 }], 0, 10, 0)).toEqual([]);
+  it('finds word deletions and repeated-text insertions', () => {
     expect(getTextChange('one two three', 'one three', 4)).toEqual({
       start: 4,
       deletedLength: 4,
@@ -101,14 +74,14 @@ describe('paste tracking', () => {
 
   it('renders clipped and overlapping ranges without duplicating text', () => {
     expect(
-      getPastedSegments('abcdef', 10, [
+      getRangeSegments('abcdef', 10, [
         { start: 9, end: 12 },
         { start: 11, end: 14 },
       ]),
     ).toEqual([
-      { text: 'ab', isPasted: true },
-      { text: 'cd', isPasted: true },
-      { text: 'ef', isPasted: false },
+      { text: 'ab', inRange: true },
+      { text: 'cd', inRange: true },
+      { text: 'ef', inRange: false },
     ]);
   });
 

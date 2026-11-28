@@ -1,4 +1,4 @@
-import { PastedRange } from '../types';
+import { TextRange } from '../types';
 
 const MAX_LCS_CELLS = 250_000;
 
@@ -20,7 +20,7 @@ const lines = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
  * Plages de `current` qui ne figurent pas dans `saved` : le texte ajouté ou modifié depuis la
  * dernière sauvegarde (affiché en orange). Les suppressions n'ont rien à colorer.
  */
-export function getUnsavedRanges(saved: string, current: string): PastedRange[] {
+export function getUnsavedRanges(saved: string, current: string): TextRange[] {
   if (saved === current) return [];
   const { prefix, suffix } = commonEdges(saved, current);
   const oldMid = saved.slice(prefix, saved.length - suffix);
@@ -47,7 +47,7 @@ export function getUnsavedRanges(saved: string, current: string): PastedRange[] 
     }
   }
 
-  const ranges: PastedRange[] = [];
+  const ranges: TextRange[] = [];
   let i = 0;
   let j = 0;
   let pos = prefix;
